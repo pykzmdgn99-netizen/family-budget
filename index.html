@@ -1,0 +1,169 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f3ee">
+  <title>Наш семейный бюджет</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      background: #f5f3ee;
+      color: #242820;
+    }
+    main { max-width: 520px; margin: auto; padding: 24px 18px 40px; }
+    header { display:flex; justify-content:space-between; align-items:center; }
+    h1 { font-size: 25px; margin: 12px 0 4px; }
+    .muted { color:#777d72; font-size:14px; }
+    .balance {
+      margin-top:24px; padding:25px; border-radius:24px;
+      background:#263c32; color:white;
+    }
+    .balance strong { display:block; font-size:34px; margin:12px 0; }
+    .stats { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:14px; }
+    .card { background:white; border-radius:18px; padding:17px; }
+    .card strong { display:block; margin-top:9px; font-size:20px; }
+    h2 { font-size:19px; margin-top:28px; }
+    button {
+      border:0; border-radius:14px; padding:14px 18px;
+      background:#dce9dc; color:#263c32; font-size:15px;
+      font-weight:600; cursor:pointer;
+    }
+    .add { width:100%; margin-top:18px; background:#263c32; color:white; }
+    .transaction { display:flex; justify-content:space-between; align-items:center;
+      padding:15px 0; border-bottom:1px solid #e6e5df; }
+    .transaction strong { display:block; margin-bottom:5px; }
+    .expense { color:#b45b4b; }
+    .income { color:#39815a; }
+    .top-actions { display:flex; gap:8px; }
+    .top-actions button { padding:10px 12px; }
+    input, select {
+      width:100%; padding:14px; margin:7px 0 14px;
+      border:1px solid #ddd; border-radius:12px; background:white;
+      font-size:16px;
+    }
+    #form { display:none; margin-top:20px; background:white; padding:18px; border-radius:20px; }
+    .dark { background:#171d19; color:#f5f3ee; }
+    .dark .card, .dark #form { background:#28322c; }
+    .dark .transaction { border-color:#3a443d; }
+    .dark input, .dark select { background:#202923; color:white; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <div class="muted">Семейный финансовый помощник</div>
+      <h1>Наш бюджет ❤️</h1>
+      <div class="muted" id="month"></div>
+    </div>
+    <div class="top-actions">
+      <button onclick="toggleTheme()">◐</button>
+    </div>
+  </header>
+
+  <section class="balance">
+    <div>Общий баланс за месяц</div>
+    <strong id="balance">0 ₽</strong>
+    <div class="muted" style="color:#d2ddd5">Доходы минус расходы</div>
+  </section>
+
+  <section class="stats">
+    <div class="card">
+      <div class="muted">Доходы</div>
+      <strong id="income" class="income">0 ₽</strong>
+    </div>
+    <div class="card">
+      <div class="muted">Расходы</div>
+      <strong id="expense" class="expense">0 ₽</strong>
+    </div>
+  </section>
+
+  <button class="add" onclick="showForm()">＋ Добавить операцию</button>
+
+  <section id="form">
+    <h2 style="margin-top:0">Новая операция</h2>
+    <label>Тип операции</label>
+    <select id="type">
+      <option value="expense">Расход</option>
+      <option value="income">Доход</option>
+    </select>
+    <label>Сумма, ₽</label>
+    <input id="amount" type="number" min="1" placeholder="Например, 1500">
+    <label>Категория</label>
+    <input id="category" placeholder="Например, Продукты">
+    <label>Кто оплатил или получил</label>
+    <select id="person">
+      <option>Кирилл</option>
+      <option>Евгения</option>
+    </select>
+    <label>Дата</label>
+    <input id="date" type="date">
+    <label>Комментарий</label>
+    <input id="note" placeholder="Необязательно">
+    <button onclick="addTransaction()">Сохранить</button>
+    <button onclick="hideForm()">Отмена</button>
+  </section>
+
+  <h2>Последние операции</h2>
+  <div id="transactions"></div>
+</main>
+
+<script>
+  let transactions = JSON.parse(localStorage.getItem('familyTransactions') || '[]');
+  const money = n => new Intl.NumberFormat('ru-RU').format(n) + ' ₽';
+  const today = new Date();
+  document.getElementById('month').textContent =
+    today.toLocaleDateString('ru-RU', {month:'long',year:'numeric'});
+
+  function render() {
+    const month = today.toISOString().slice(0,7);
+    const current = transactions.filter(t => t.date.slice(0,7) === month);
+    const inc = current.filter(t => t.type === 'income').reduce((s,t)=>s+t.amount,0);
+    const exp = current.filter(t => t.type === 'expense').reduce((s,t)=>s+t.amount,0);
+    document.getElementById('income').textContent = money(inc);
+    document.getElementById('expense').textContent = money(exp);
+    document.getElementById('balance').textContent = money(inc-exp);
+    document.getElementById('transactions').innerHTML =
+      transactions.slice().reverse().map(t => `
+        <div class="transaction">
+          <div><strong>${escapeHtml(t.category)}</strong>
+          <div class="muted">${escapeHtml(t.person)} · ${escapeHtml(t.date)} ${escapeHtml(t.note)}</div></div>
+          <strong class="${t.type}">${t.type==='expense'?'−':'+'}${money(t.amount)}</strong>
+        </div>`).join('') || '<p class="muted">Операций пока нет</p>';
+  }
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+  function showForm() {
+    document.getElementById('form').style.display='block';
+    document.getElementById('date').value=today.toISOString().slice(0,10);
+  }
+  function hideForm() { document.getElementById('form').style.display='none'; }
+  function addTransaction() {
+    const amount = Number(document.getElementById('amount').value);
+    const category = document.getElementById('category').value.trim();
+    if (!amount || amount<=0 || !category) {
+      alert('Укажи правильную сумму и категорию'); return;
+    }
+    transactions.push({
+      type:document.getElementById('type').value,
+      amount, category,
+      person:document.getElementById('person').value,
+      date:document.getElementById('date').value,
+      note:document.getElementById('note').value
+    });
+    localStorage.setItem('familyTransactions',JSON.stringify(transactions));
+    document.getElementById('amount').value='';
+    document.getElementById('category').value='';
+    document.getElementById('note').value='';
+    hideForm(); render();
+  }
+  function toggleTheme() { document.body.classList.toggle('dark'); }
+  render();
+</script>
+</body>
+</html>
